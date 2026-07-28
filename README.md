@@ -61,3 +61,5 @@ id | name | englishName | emailLocal | team | title | phone | extension | create
 *.editable.ai  # 상단 텍스트 편집 가능
 *.outline.ai   # 하단 아웃라인 영역 재생성
 ```
+
+Git 테스트용 문서 업데이트입니다.

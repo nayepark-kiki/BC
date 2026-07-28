@@ -23,8 +23,8 @@
           <input id="nameInput" name="name" autocomplete="name" placeholder="예: 김민지" required />
         </label>
         <label id="emailLookupLabel" class="hidden">
-          이메일
-          <input id="emailLookupInput" name="email" autocomplete="email" placeholder="동명이인 확인용 이메일" />
+          이메일 아이디
+          <input id="emailLookupInput" name="emailLocal" placeholder="동명이인 확인용, @deepfine.com 제외" />
         </label>
         <button type="submit">조회</button>
       </form>
@@ -45,8 +45,8 @@
             <input name="englishName" placeholder="Minji Kim" />
           </label>
           <label>
-            이메일
-            <input name="email" type="email" required />
+            이메일 아이디
+            <input name="emailLocal" required placeholder="예: yongmin" />
           </label>
           <label>
             팀
@@ -61,8 +61,8 @@
             <input name="phone" required placeholder="010-0000-0000" />
           </label>
           <label class="wide">
-            주소
-            <input name="address" />
+            내선번호
+            <input name="extension" required placeholder="070 0000 0000" />
           </label>
           <label>
             수량
@@ -73,7 +73,7 @@
             <textarea name="memo" rows="3"></textarea>
           </label>
         </div>
-        <button type="submit" class="primary">명함 PDF 생성 및 전달</button>
+        <button type="submit" class="primary">명함 AI 생성 및 전달</button>
       </form>
     </section>
   </main>

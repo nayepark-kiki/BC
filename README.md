@@ -1,6 +1,6 @@
 # 명함 신청 자동화 MVP
 
-웹에서 이름으로 직원을 조회하고, 기존 직원이면 명함 신청 이력을 기록하며, 신규 직원이면 직원정보와 신청 이력을 함께 저장한 뒤 PDF를 생성해 Slack으로 전달하는 MVP입니다.
+웹에서 이름으로 직원을 조회하고, 기존 직원이면 명함 신청 이력을 기록하며, 신규 직원이면 직원정보와 신청 이력을 함께 저장한 뒤 Illustrator 명함 AI 파일을 생성해 Slack으로 전달하는 MVP입니다.
 
 ## 실행
 
@@ -14,11 +14,12 @@ npm start
 
 1. 신청자가 웹에서 이름 입력
 2. 직원정보에서 이름 검색
-3. 동명이인이 있으면 이메일을 추가 입력해 보조 검색
+3. 동명이인이 있으면 이메일 아이디를 추가 입력해 보조 검색
 4. 기존 직원이면 확인 얼럿 후 명함 신청 이력 기록
 5. 신규 직원이면 입력 폼을 노출하고 직원정보/신청 이력에 동시 기록
-6. Chrome headless로 인쇄용 PDF 생성
-7. Slack Webhook이 있으면 의진님 채널로 전달
+6. Illustrator 원본 AI 템플릿에서 직원별 텍스트를 교체
+7. 하단 `Font Outline 적용` 영역의 기존 텍스트 아웃라인을 새 정보로 재생성
+8. Slack Webhook이 있으면 의진님 채널로 전달
 
 ## 운영 연결
 
@@ -40,6 +41,23 @@ npm start
 
 Apps Script에도 Script Property `WEBAPP_SECRET`을 같은 값으로 넣으면 외부 오남용을 줄일 수 있습니다.
 
-## 템플릿 교체
+## 직원정보 필드
 
-현재 명함 PDF는 `server.js`의 `renderCardHtml()`에 있는 임시 BC 템플릿입니다. 기존 Illustrator 명함 파일에서 인쇄소용 PDF를 export한 뒤, 그 PDF 기준으로 크기, 로고, 폰트, 텍스트 위치를 이 HTML/CSS에 반영하면 됩니다.
+Google Sheet의 `직원정보` 탭은 아래 헤더를 사용합니다.
+
+```text
+id | name | englishName | emailLocal | team | title | phone | extension | createdAt | updatedAt
+```
+
+`emailLocal`에는 `@deepfine.com` 앞부분만 입력합니다. 예를 들어 `yongmin@deepfine.com`이면 `yongmin`만 입력합니다.
+
+## Illustrator 템플릿
+
+현재 명함 생성은 `/Users/eunjeelee/Desktop/인쇄물/2026 명함/김용민.ai`를 원본으로 사용합니다. 서버는 Illustrator를 열어 상단 편집용 텍스트를 교체하고, 하단 `Font Outline 적용` 영역의 기존 아웃라인 텍스트를 삭제한 뒤 새 텍스트 복사본만 outline 처리한 AI 파일을 만듭니다.
+
+생성 결과는 요청마다 두 파일로 저장됩니다.
+
+```text
+*.editable.ai  # 상단 텍스트 편집 가능
+*.outline.ai   # 하단 아웃라인 영역 재생성
+```

@@ -12,9 +12,13 @@ const HOST = process.env.HOST || "127.0.0.1";
 const DATA_DIR = path.join(__dirname, "data");
 const OUTPUT_DIR = path.join(__dirname, "generated");
 const STORE_PATH = path.join(DATA_DIR, "sheet-store.json");
-const CHROME_PATH = process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const ILLUSTRATOR_APP_PATH = process.env.ILLUSTRATOR_APP_PATH || "/Applications/Adobe Illustrator 2025/Adobe Illustrator.app";
+const ILLUSTRATOR_TEMPLATE_AI = process.env.ILLUSTRATOR_TEMPLATE_AI || "/Users/eunjeelee/Desktop/인쇄물/2026 명함/김용민.ai";
+const ILLUSTRATOR_REPLACE_SCRIPT = path.join(__dirname, "tools", "illustrator-replace-save.jsx");
+const ILLUSTRATOR_OUTLINE_SCRIPT = path.join(__dirname, "tools", "illustrator-copy-outline-lower.jsx");
+const ILLUSTRATOR_DATA_PATH = path.join(OUTPUT_DIR, "illustrator-card-data.json");
 
-const EMPLOYEE_FIELDS = ["name", "englishName", "email", "team", "title", "phone", "address"];
+const EMPLOYEE_FIELDS = ["name", "englishName", "emailLocal", "team", "title", "phone", "extension"];
 
 function json(res, status, payload) {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
@@ -50,11 +54,17 @@ function cleanEmployee(input) {
 }
 
 function validateEmployee(employee) {
-  const required = ["name", "email", "team", "title", "phone"];
+  const required = ["name", "emailLocal", "team", "title", "phone", "extension"];
   const missing = required.filter((field) => !employee[field]);
   if (missing.length) return `${missing.join(", ")} 항목을 입력해주세요.`;
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(employee.email)) return "이메일 형식을 확인해주세요.";
+  if (!/^[^\s@]+$/.test(employee.emailLocal)) return "이메일은 @deepfine.com 앞부분만 입력해주세요.";
   return null;
+}
+
+function fullEmail(employee) {
+  if (!employee.emailLocal) return "";
+  if (employee.emailLocal.includes("@")) return employee.emailLocal;
+  return `${employee.emailLocal}@deepfine.com`;
 }
 
 function diffEmployee(previous, next) {
@@ -75,11 +85,11 @@ async function ensureStore() {
               id: crypto.randomUUID(),
               name: "김민지",
               englishName: "Minji Kim",
-              email: "minji@example.com",
+              emailLocal: "minji",
               team: "Brand",
               title: "Manager",
               phone: "010-1234-5678",
-              address: "Seoul, Korea",
+              extension: "070-1234-5678",
               createdAt: new Date().toISOString(),
               updatedAt: new Date().toISOString()
             }
@@ -113,13 +123,13 @@ async function callGoogleSheet(action, payload) {
   return response.json();
 }
 
-async function searchEmployeesByName(name, email = "") {
-  const remote = await callGoogleSheet("searchEmployeesByName", { name, email });
+async function searchEmployeesByName(name, emailLocal = "") {
+  const remote = await callGoogleSheet("searchEmployeesByName", { name, emailLocal });
   if (remote) return remote.employees || [];
   const store = await readStore();
   return store.employees.filter((employee) => {
     const nameMatches = normalize(employee.name) === normalize(name);
-    const emailMatches = !email || normalize(employee.email) === normalize(email);
+    const emailMatches = !emailLocal || normalize(employee.emailLocal) === normalize(emailLocal);
     return nameMatches && emailMatches;
   });
 }
@@ -129,14 +139,14 @@ async function upsertEmployee(employee) {
   if (remote) return remote.employee;
   const store = await readStore();
   const now = new Date().toISOString();
-  const index = store.employees.findIndex((item) => normalize(item.email) === normalize(employee.email));
+  const index = store.employees.findIndex((item) => normalize(item.emailLocal) === normalize(employee.emailLocal));
   if (index >= 0) {
     store.employees[index] = { ...store.employees[index], ...employee, updatedAt: now };
   } else {
     store.employees.push({ id: crypto.randomUUID(), ...employee, createdAt: now, updatedAt: now });
   }
   await writeStore(store);
-  return store.employees.find((item) => normalize(item.email) === normalize(employee.email));
+  return store.employees.find((item) => normalize(item.emailLocal) === normalize(employee.emailLocal));
 }
 
 async function appendRequest(request) {
@@ -148,107 +158,9 @@ async function appendRequest(request) {
   return request;
 }
 
-function escapeHtml(value) {
-  return String(value || "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
-
-function renderCardHtml(employee, requestId) {
-  const e = Object.fromEntries(Object.entries(employee).map(([key, value]) => [key, escapeHtml(value)]));
-  return `<!doctype html>
-<html lang="ko">
-<head>
-  <meta charset="utf-8" />
-  <title>Business Card ${requestId}</title>
-  <style>
-    @page { size: 94mm 54mm; margin: 0; }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      width: 94mm;
-      height: 54mm;
-      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", Arial, sans-serif;
-      color: #111;
-      background: white;
-    }
-    .bleed {
-      position: relative;
-      width: 94mm;
-      height: 54mm;
-      padding: 7mm;
-      border: 0.25pt solid transparent;
-    }
-    .brand {
-      position: absolute;
-      top: 7mm;
-      left: 7mm;
-      font-size: 12pt;
-      font-weight: 800;
-      letter-spacing: 0;
-    }
-    .name {
-      position: absolute;
-      left: 7mm;
-      top: 22mm;
-      font-size: 13pt;
-      font-weight: 800;
-      white-space: nowrap;
-    }
-    .english {
-      margin-left: 2.5mm;
-      font-size: 7pt;
-      font-weight: 500;
-      color: #555;
-    }
-    .meta {
-      position: absolute;
-      left: 7mm;
-      top: 29mm;
-      max-width: 38mm;
-      font-size: 7.5pt;
-      line-height: 1.45;
-      color: #333;
-    }
-    .contact {
-      position: absolute;
-      right: 7mm;
-      bottom: 7mm;
-      width: 37mm;
-      font-size: 6.7pt;
-      line-height: 1.45;
-      text-align: right;
-      color: #333;
-      word-break: break-word;
-    }
-    .rule {
-      position: absolute;
-      left: 7mm;
-      right: 7mm;
-      bottom: 18mm;
-      height: 0.35pt;
-      background: #111;
-      opacity: 0.18;
-    }
-  </style>
-</head>
-<body>
-  <main class="bleed">
-    <div class="brand">BC</div>
-    <div class="name">${e.name}<span class="english">${e.englishName}</span></div>
-    <div class="meta">${e.team}<br />${e.title}</div>
-    <div class="rule"></div>
-    <div class="contact">${e.phone}<br />${e.email}<br />${e.address}</div>
-  </main>
-</body>
-</html>`;
-}
-
-function run(command, args) {
+function run(command, args, env = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...env } });
     let stderr = "";
     child.stderr.on("data", (chunk) => (stderr += chunk));
     child.on("close", (code) => {
@@ -259,32 +171,59 @@ function run(command, args) {
   });
 }
 
-async function generatePdf(employee, requestId) {
-  const htmlPath = path.join(OUTPUT_DIR, `${requestId}.html`);
-  const pdfPath = path.join(OUTPUT_DIR, `${requestId}.pdf`);
-  await writeFile(htmlPath, renderCardHtml(employee, requestId));
-  if (!existsSync(CHROME_PATH)) throw new Error("Chrome을 찾을 수 없어 PDF를 생성하지 못했습니다.");
-  await run(CHROME_PATH, [
-    "--headless=new",
-    "--disable-gpu",
-    "--no-first-run",
-    "--no-default-browser-check",
-    `--print-to-pdf=${pdfPath}`,
-    "--print-to-pdf-no-header",
-    `file://${htmlPath}`
-  ]);
-  return { htmlPath, pdfPath, htmlUrl: `/generated/${requestId}.html`, pdfUrl: `/generated/${requestId}.pdf` };
+function safeFileName(value) {
+  return String(value || "card").replace(/[^a-zA-Z0-9._-]/g, "_").replace(/_+/g, "_");
 }
 
-async function sendSlackNotification({ employee, request, pdfUrl }) {
+async function runIllustratorScript(scriptPath) {
+  await run("osascript", [
+    "-e",
+    `tell application id "com.adobe.illustrator" to do javascript file POSIX file "${scriptPath}"`
+  ]);
+}
+
+async function generateIllustratorFiles(employee, requestId) {
+  if (!existsSync(ILLUSTRATOR_TEMPLATE_AI)) throw new Error("Illustrator 명함 템플릿 AI 파일을 찾을 수 없습니다.");
+  if (!existsSync(ILLUSTRATOR_APP_PATH)) throw new Error("Adobe Illustrator 앱을 찾을 수 없습니다.");
+
+  const baseName = `${safeFileName(employee.emailLocal)}-${requestId}`;
+  const editableAiPath = path.join(OUTPUT_DIR, `${baseName}.editable.ai`);
+  const outlineAiPath = path.join(OUTPUT_DIR, `${baseName}.outline.ai`);
+  const dataPath = path.join(OUTPUT_DIR, `${requestId}.json`);
+  const data = {
+    templateAi: ILLUSTRATOR_TEMPLATE_AI,
+    outputAi: editableAiPath,
+    editableAi: editableAiPath,
+    outlineAi: outlineAiPath,
+    ...employee
+  };
+
+  await writeFile(dataPath, JSON.stringify(data, null, 2));
+  await writeFile(ILLUSTRATOR_DATA_PATH, JSON.stringify(data, null, 2));
+  await run("open", ["-a", ILLUSTRATOR_APP_PATH]);
+  await runIllustratorScript(ILLUSTRATOR_REPLACE_SCRIPT);
+  await runIllustratorScript(ILLUSTRATOR_OUTLINE_SCRIPT);
+
+  return {
+    dataPath,
+    editableAiPath,
+    outlineAiPath,
+    editableAiUrl: `/generated/${path.basename(editableAiPath)}`,
+    outlineAiUrl: `/generated/${path.basename(outlineAiPath)}`
+  };
+}
+
+async function sendSlackNotification({ employee, request }) {
   const publicBaseUrl = process.env.PUBLIC_BASE_URL || `http://${HOST}:${PORT}`;
   const text = [
     "*새 명함 신청이 접수되었습니다.*",
     `이름: ${employee.name}${employee.englishName ? ` / ${employee.englishName}` : ""}`,
     `팀/직함: ${employee.team} / ${employee.title}`,
-    `이메일: ${employee.email}`,
+    `이메일: ${fullEmail(employee)}`,
+    `내선번호: ${employee.extension}`,
     `신청유형: ${request.type}`,
-    `PDF: ${publicBaseUrl}${pdfUrl}`
+    `편집용 AI: ${publicBaseUrl}${request.editableAiUrl}`,
+    `아웃라인 AI: ${publicBaseUrl}${request.outlineAiUrl}`
   ].join("\n");
 
   if (!process.env.SLACK_WEBHOOK_URL) {
@@ -306,9 +245,9 @@ async function handleApi(req, res) {
     if (req.method === "POST" && req.url === "/api/search") {
       const body = await readBody(req);
       const name = String(body.name || "").trim();
-      const email = String(body.email || "").trim();
+      const emailLocal = String(body.emailLocal || "").trim();
       if (!name) return json(res, 400, { error: "이름을 입력해주세요." });
-      const employees = await searchEmployeesByName(name, email);
+      const employees = await searchEmployeesByName(name, emailLocal);
       return json(res, 200, { employees });
     }
 
@@ -319,25 +258,27 @@ async function handleApi(req, res) {
       const validationError = validateEmployee(employee);
       if (validationError) return json(res, 400, { error: validationError });
 
-      const matches = await searchEmployeesByName(employee.name, employee.email);
+      const matches = await searchEmployeesByName(employee.name, employee.emailLocal);
       const previous = matches[0] || null;
       const savedEmployee = await upsertEmployee(employee);
       const requestId = crypto.randomUUID();
-      const generated = await generatePdf(savedEmployee, requestId);
+      const generated = await generateIllustratorFiles(savedEmployee, requestId);
       const request = {
         id: requestId,
         type: mode === "existing" && previous ? "기존 직원 명함 신청" : "신규 직원 명함 신청",
-        employeeEmail: savedEmployee.email,
+        employeeEmail: fullEmail(savedEmployee),
         quantity: Number(body.quantity || 1),
         memo: String(body.memo || "").trim(),
         changedFields: diffEmployee(previous, savedEmployee),
-        pdfUrl: generated.pdfUrl,
-        htmlUrl: generated.htmlUrl,
-        status: "PDF 생성 및 Slack 전달",
+        pdfUrl: "",
+        htmlUrl: "",
+        editableAiUrl: generated.editableAiUrl,
+        outlineAiUrl: generated.outlineAiUrl,
+        status: "AI 생성 및 Slack 전달",
         createdAt: new Date().toISOString()
       };
       await appendRequest(request);
-      const slack = await sendSlackNotification({ employee: savedEmployee, request, pdfUrl: generated.pdfUrl });
+      const slack = await sendSlackNotification({ employee: savedEmployee, request });
       return json(res, 200, { employee: savedEmployee, request, slack });
     }
 

@@ -3,8 +3,18 @@ const SHEET_NAMES = {
   requests: "명함신청"
 };
 
-const EMPLOYEE_HEADERS = ["id", "name", "englishName", "email", "team", "title", "phone", "address", "createdAt", "updatedAt"];
-const REQUEST_HEADERS = ["id", "type", "employeeEmail", "quantity", "memo", "changedFields", "pdfUrl", "htmlUrl", "status", "createdAt"];
+const EMPLOYEE_HEADERS = ["id", "name", "englishName", "emailLocal", "team", "title", "phone", "extension", "createdAt", "updatedAt"];
+const REQUEST_HEADERS = ["id", "type", "employeeEmail", "quantity", "memo", "changedFields", "editableAiUrl", "outlineAiUrl", "pdfUrl", "htmlUrl", "status", "createdAt"];
+
+function doGet() {
+  sheet(SHEET_NAMES.employees, EMPLOYEE_HEADERS);
+  sheet(SHEET_NAMES.requests, REQUEST_HEADERS);
+  return json({
+    ok: true,
+    app: "BC business card automation",
+    message: "Google Sheet web app is connected. Use the local web app to submit requests."
+  });
+}
 
 function doPost(event) {
   const body = JSON.parse(event.postData.contents || "{}");
@@ -15,14 +25,14 @@ function doPost(event) {
   if (body.action === "searchEmployeesByName") {
     const employees = readObjects(SHEET_NAMES.employees, EMPLOYEE_HEADERS).filter((employee) => {
       const nameMatches = norm(employee.name) === norm(body.payload.name);
-      const emailMatches = !body.payload.email || norm(employee.email) === norm(body.payload.email);
+      const emailMatches = !body.payload.emailLocal || norm(employee.emailLocal) === norm(body.payload.emailLocal);
       return nameMatches && emailMatches;
     });
     return json({ employees });
   }
 
   if (body.action === "upsertEmployee") {
-    const employee = upsertObject(SHEET_NAMES.employees, EMPLOYEE_HEADERS, body.payload.employee, "email");
+    const employee = upsertObject(SHEET_NAMES.employees, EMPLOYEE_HEADERS, body.payload.employee, "emailLocal");
     return json({ employee });
   }
 
@@ -49,6 +59,12 @@ function sheet(name, headers) {
   let target = ss.getSheetByName(name);
   if (!target) target = ss.insertSheet(name);
   if (target.getLastRow() === 0) target.appendRow(headers);
+  else {
+    const currentHeaders = target.getRange(1, 1, 1, Math.max(target.getLastColumn(), headers.length)).getValues()[0];
+    if (headers.some((header, index) => currentHeaders[index] !== header)) {
+      target.getRange(1, 1, 1, headers.length).setValues([headers]);
+    }
+  }
   return target;
 }
 

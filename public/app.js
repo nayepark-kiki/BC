@@ -25,11 +25,11 @@ function employeeFromNameOnly() {
   return {
     name: nameInput.value.trim(),
     englishName: "",
-    email: emailLookupInput.value.trim(),
+    emailLocal: emailLookupInput.value.trim(),
     team: "",
     title: "",
     phone: "",
-    address: ""
+    extension: ""
   };
 }
 
@@ -44,7 +44,7 @@ function renderMatches(employees) {
       <div>
         <strong>${employee.name} ${employee.englishName ? `/ ${employee.englishName}` : ""}</strong>
         <span>${employee.team || "-"} · ${employee.title || "-"}</span>
-        <span>${employee.email || "-"} · ${employee.phone || "-"}</span>
+        <span>${employee.emailLocal ? `${employee.emailLocal}@deepfine.com` : "-"} · ${employee.phone || "-"}</span>
       </div>
       <button type="button">이 정보로 신청</button>
     `;
@@ -52,7 +52,7 @@ function renderMatches(employees) {
       const ok = window.confirm(`${employee.name}님의 기존 정보로 명함을 신청할까요?`);
       if (!ok) return;
       fillForm(employee, "existing");
-      setStatus("기존 정보가 입력되었습니다. 필요하면 수정한 뒤 PDF를 생성하세요.");
+      setStatus("기존 정보가 입력되었습니다. 필요하면 수정한 뒤 AI를 생성하세요.");
     });
     matches.appendChild(item);
   }
@@ -80,8 +80,8 @@ searchForm.addEventListener("submit", async (event) => {
 
   try {
     const name = nameInput.value.trim();
-    const email = emailLookupInput.value.trim();
-    const data = await postJson("/api/search", { name, email });
+    const emailLocal = emailLookupInput.value.trim();
+    const data = await postJson("/api/search", { name, emailLocal });
 
     if (data.employees.length === 1) {
       renderMatches(data.employees);
@@ -107,11 +107,11 @@ detailForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const submit = detailForm.querySelector("button");
   submit.disabled = true;
-  setStatus("PDF를 생성하고 Slack 알림을 준비하고 있습니다.");
+  setStatus("Illustrator로 명함 AI를 생성하고 Slack 알림을 준비하고 있습니다.");
 
   try {
     const formData = new FormData(detailForm);
-    const employee = Object.fromEntries(["name", "englishName", "email", "team", "title", "phone", "address"].map((key) => [key, formData.get(key)]));
+    const employee = Object.fromEntries(["name", "englishName", "emailLocal", "team", "title", "phone", "extension"].map((key) => [key, formData.get(key)]));
     const data = await postJson("/api/submit", {
       mode: modeInput.value,
       employee,
@@ -119,8 +119,8 @@ detailForm.addEventListener("submit", async (event) => {
       memo: formData.get("memo")
     });
     const slackMessage = data.slack.sent ? "Slack으로 전달되었습니다." : "Slack Webhook 미설정으로 알림 내용이 파일로 저장되었습니다.";
-    setStatus(`완료되었습니다. ${slackMessage} PDF: ${data.request.pdfUrl}`);
-    window.open(data.request.pdfUrl, "_blank", "noopener");
+    setStatus(`완료되었습니다. ${slackMessage} 아웃라인 AI: ${data.request.outlineAiUrl}`);
+    window.open(data.request.outlineAiUrl, "_blank", "noopener");
   } catch (error) {
     setStatus(error.message, "error");
   } finally {
